@@ -169,6 +169,58 @@ export const listStudents = async (req, res) => {
   }
 };
 
+// ── GET /app-integration/interview-area-access/:rollNumberOrEmail ───────────
+// Gate-entry check, same contract as the placement portal's
+// GET /app-satisfied/interview-area-access/:rollnumber: eligible = has at least
+// one shortlist/waitlist entry (any company) AND is not already placed.
+export const getInterviewAreaAccess = async (req, res) => {
+  try {
+    const { rollNumberOrEmail } = req.params;
+    const isEmail = rollNumberOrEmail.includes("@");
+
+    let studentDoc = null;
+    let userDoc = null;
+
+    if (isEmail) {
+      userDoc = await User.findOne({ emailId: rollNumberOrEmail.toLowerCase() }).lean();
+      if (userDoc) {
+        studentDoc = await Student.findOne({ userId: userDoc._id, placementYear: null }).lean();
+      }
+    } else {
+      studentDoc = await Student.findOne({ rollNumber: rollNumberOrEmail, placementYear: null }).lean();
+      if (studentDoc) {
+        userDoc = await User.findById(studentDoc.userId).lean();
+      }
+    }
+
+    if (!studentDoc || !userDoc) {
+      return res.status(404).json({ status: "error", msg: "Student not found" });
+    }
+
+    // Any row at all means shortlisted or waitlisted — the schema's status enum only
+    // has those two values, so existence alone is the check (no status filter needed).
+    const hasShortlist = await Shortlist.exists({ studentId: userDoc._id });
+    const isPlaced = !!studentDoc.isPlaced;
+    const eligible = !isPlaced && !!hasShortlist;
+
+    return res.json({
+      status: "success",
+      data: {
+        student_id: userDoc._id,
+        roll_number: studentDoc.rollNumber || "",
+        name: userDoc.name || "",
+        email: userDoc.emailId || "",
+        eligible,
+        has_shortlist: !!hasShortlist,
+        is_placed: isPlaced,
+      },
+    });
+  } catch (err) {
+    logger.error("[appIntegration] getInterviewAreaAccess error:", err);
+    return res.status(500).json({ status: "error", msg: "Server error" });
+  }
+};
+
 // ── GET /app-integration/students/:rollNumberOrEmail ─────────────────────────
 // Single student lookup by roll number OR email (tries roll number first).
 export const getStudent = async (req, res) => {
