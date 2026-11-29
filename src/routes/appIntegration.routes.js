@@ -6,6 +6,10 @@
  * Routes:
  *   GET /app-integration/pocs                       — all POCs with linked company (current season)
  *   GET /app-integration/pocs/:companyId            — POCs for one company
+ *   GET /app-integration/poc-details                — POC-wise: their companies +
+ *                                                     shortlist status of every student
+ *                                                     in each (current season only)
+ *   GET /app-integration/poc-details/:email         — same report, filtered to one POC by email
  *   GET /app-integration/students                   — all students: name/roll/email + shortlist/presence/placement
  *                                                     optional ?limit=<n>&page=<n>
  *   GET /app-integration/students/:rollNumberOrEmail — single student by roll number OR email
@@ -19,6 +23,8 @@ import appAuth from "../middleware/appAuth.js";
 import {
   listPOCs,
   listPOCsByCompany,
+  getPOCDetails,
+  getPOCDetailsByEmail,
   listStudents,
   getStudent,
   getInterviewAreaAccess,
@@ -29,6 +35,8 @@ const router = express.Router();
 router.use(appAuth);
 
 router.get("/pocs",                        listPOCs);
+router.get("/poc-details",                 getPOCDetails);
+router.get("/poc-details/:email",          getPOCDetailsByEmail);
 router.get("/pocs/:companyId",             listPOCsByCompany);
 router.get("/students",                    listStudents);
 router.get("/interview-area-access/:rollNumberOrEmail", getInterviewAreaAccess);

@@ -102,6 +102,145 @@ export const listPOCsByCompany = async (req, res) => {
   }
 };
 
+function shapeCompanyStudent(sl) {
+  return {
+    name:                sl.studentId?.name ?? null,
+    email:               sl.studentId?.emailId ?? null,
+    rollNumber:          sl.rollNumber ?? null,
+    status:              sl.status,
+    stage:               sl.stage || null,
+    isOffered:           sl.isOffered,
+    isStudentPlaced:     sl.isStudentPlaced,
+    studentPlacedCompany: sl.studentPlacedCompany || null,
+  };
+}
+
+// Shared by getPOCDetails and getPOCDetailsByEmail — given a set of already-fetched
+// companies (name + POCs populated), batch-fetches every shortlist for exactly those
+// companies (one query, no per-company round-trip) plus a single batched rollNumber
+// join, and returns companyId -> shaped companyRow. Only ever touches the companies
+// it's handed, so the single-POC path below never pulls other POCs' data.
+async function buildCompanyRowsMap(companies) {
+  const companyIds = companies.map((c) => c._id);
+  const shortlists = companyIds.length
+    ? await Shortlist.find({ companyId: { $in: companyIds } })
+        .select("companyId studentId status stage isOffered isStudentPlaced studentPlacedCompany")
+        .populate("studentId", "name emailId")
+        .lean()
+    : [];
+
+  // Batch-load rollNumber (Student sidecar, keyed by userId) so each student row carries it
+  // without an extra query per shortlist entry.
+  const studentUserIds = shortlists.map((s) => s.studentId?._id).filter(Boolean);
+  const studentDocs = studentUserIds.length
+    ? await Student.find({ userId: { $in: studentUserIds } }).select("userId rollNumber").lean()
+    : [];
+  const rollByUserId = new Map(studentDocs.map((s) => [s.userId.toString(), s.rollNumber]));
+
+  const studentsByCompany = new Map();
+  for (const sl of shortlists) {
+    const cid = sl.companyId.toString();
+    if (!studentsByCompany.has(cid)) studentsByCompany.set(cid, []);
+    studentsByCompany.get(cid).push(
+      shapeCompanyStudent({ ...sl, rollNumber: rollByUserId.get(sl.studentId?._id?.toString()) || null })
+    );
+  }
+
+  const companyRows = new Map();
+  for (const company of companies) {
+    const companyStudents = studentsByCompany.get(company._id.toString()) || [];
+    companyRows.set(company._id.toString(), {
+      companyId: company._id,
+      companyName: company.name,
+      studentCount: companyStudents.length,
+      students: companyStudents,
+    });
+  }
+  return companyRows;
+}
+
+// ── GET /app-integration/poc-details ─────────────────────────────────────────
+// POC-wise report: every POC (current-season companies only), the companies they're
+// assigned to, and the shortlist status of every student on each of those companies.
+// Two queries total regardless of company/POC count (companies, then their shortlists) —
+// see buildCompanyRowsMap for the shortlist/rollNumber batching.
+export const getPOCDetails = async (req, res) => {
+  try {
+    const companies = await Company.find({ placementYear: null })
+      .select("name POCs")
+      .populate("POCs", "name emailId phoneNo")
+      .lean();
+
+    const companyRows = await buildCompanyRowsMap(companies);
+
+    // Group by POC — a company can have multiple POCs, and a POC can be assigned to
+    // multiple companies, so build pocId -> { poc info, companies: [...] } as we go.
+    const pocMap = new Map();
+    for (const company of companies) {
+      const companyRow = companyRows.get(company._id.toString());
+      for (const poc of company.POCs || []) {
+        const pid = poc._id.toString();
+        if (!pocMap.has(pid)) {
+          pocMap.set(pid, {
+            pocId: poc._id,
+            name: poc.name,
+            email: poc.emailId,
+            phone: poc.phoneNo || null,
+            companies: [],
+          });
+        }
+        pocMap.get(pid).companies.push(companyRow);
+      }
+    }
+
+    const pocs = Array.from(pocMap.values());
+    return res.json({ count: pocs.length, pocs });
+  } catch (err) {
+    logger.error("[appIntegration] getPOCDetails error:", err);
+    return res.status(500).json({ status: "error", msg: "Server error" });
+  }
+};
+
+// ── GET /app-integration/poc-details/:email ──────────────────────────────────
+// Same report as above, filtered to a single POC by email — but scoped at the query
+// level (POC looked up first, then only THEIR companies/shortlists are fetched), not
+// by building the full all-POCs report and discarding the rest.
+export const getPOCDetailsByEmail = async (req, res) => {
+  try {
+    const email = (req.params.email || "").trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ status: "error", msg: "Provide a POC email" });
+    }
+
+    const pocUser = await User.findOne({ emailId: email, role: "poc" })
+      .select("name emailId phoneNo")
+      .lean();
+    if (!pocUser) {
+      return res.status(404).json({ status: "error", msg: "POC not found" });
+    }
+
+    // Indexed on Company.POCs (see company.model.js) — only this POC's companies come back.
+    const companies = await Company.find({ placementYear: null, POCs: pocUser._id })
+      .select("name")
+      .lean();
+
+    const companyRows = await buildCompanyRowsMap(companies);
+
+    return res.json({
+      poc: {
+        pocId: pocUser._id,
+        name: pocUser.name,
+        email: pocUser.emailId,
+        phone: pocUser.phoneNo || null,
+        companies: companies.map((c) => companyRows.get(c._id.toString())),
+      },
+    });
+  } catch (err) {
+    logger.error("[appIntegration] getPOCDetailsByEmail error:", err);
+    return res.status(500).json({ status: "error", msg: "Server error" });
+  }
+};
+
 // ── GET /app-integration/students ────────────────────────────────────────────
 // All current-season students with presence + shortlist + placement status.
 // Supports optional ?limit=<n>&page=<n> (default: return all, max 1000 per page).

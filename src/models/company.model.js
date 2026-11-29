@@ -20,5 +20,8 @@ const CompanySchema = new mongoose.Schema({
 
 CompanySchema.index({ name: 1 });
 CompanySchema.index({ placementYear: 1 });
+// Multikey index on the POCs array — getPOCDetailsByEmail (appIntegration.controller.js)
+// filters companies by { POCs: pocUserId } directly, instead of scanning every company.
+CompanySchema.index({ POCs: 1 });
 
 export default mongoose.model("Company", CompanySchema);
