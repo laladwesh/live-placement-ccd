@@ -1,8 +1,100 @@
 import Offer, { ApprovalStatus } from "../models/offer.model.js";
 import Student from "../models/student.model.js";
 import Company from "../models/company.model.js";
+import Shortlist from "../models/shortlist.model.js";
 import PlacementSeason from "../models/placement-season.model.js";
 import { logger } from "../utils/logger.js";
+
+/**
+ * GET /api/viewers/companies
+ * Returns current-season companies with basic stats for the viewer list.
+ */
+export const getCompaniesForViewer = async (req, res) => {
+  try {
+    const companies = await Company.find({ placementYear: null })
+      .select("name venue description isProcessCompleted")
+      .sort({ name: 1 })
+      .lean();
+
+    // Batch shortlist counts
+    const companyIds = companies.map(c => c._id);
+    const counts = await Shortlist.aggregate([
+      { $match: { companyId: { $in: companyIds } } },
+      { $group: { _id: "$companyId", total: { $sum: 1 } } }
+    ]);
+    const countMap = new Map(counts.map(c => [c._id.toString(), c.total]));
+
+    return res.json({
+      companies: companies.map(c => ({
+        _id: c._id,
+        name: c.name,
+        venue: c.venue,
+        description: c.description,
+        isProcessCompleted: c.isProcessCompleted,
+        total: countMap.get(c._id.toString()) || 0,
+      }))
+    });
+  } catch (err) {
+    logger.error("getCompaniesForViewer error", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+/**
+ * GET /api/viewers/companies/:companyId/shortlist
+ * Returns company info + enriched shortlist for viewer (read-only, no sockets).
+ */
+export const getCompanyShortlistForViewer = async (req, res) => {
+  try {
+    const { companyId } = req.params;
+
+    const company = await Company.findById(companyId).select("name venue description isProcessCompleted").lean();
+    if (!company) return res.status(404).json({ message: "Company not found" });
+
+    const shortlists = await Shortlist.find({ companyId })
+      .populate("studentId", "name emailId phoneNo")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const studentIds = shortlists.map(s => s.studentId._id);
+    const studentDocs = await Student.find({ userId: { $in: studentIds } }).select("userId rollNumber isPlaced").lean();
+    const studentMap = new Map(studentDocs.map(s => [s.userId.toString(), s]));
+
+    const enriched = shortlists.map(s => {
+      const doc = studentMap.get(s.studentId._id.toString());
+      let currentStage;
+      if (s.isOffered) currentStage = "OFFERED";
+      else if (s.stage) currentStage = s.stage;
+      else currentStage = s.status.toUpperCase();
+
+      return {
+        _id: s._id,
+        currentStage,
+        student: {
+          _id: s.studentId._id,
+          name: s.studentId.name,
+          email: s.studentId.emailId,
+          rollNumber: doc?.rollNumber || null,
+          isPlaced: doc?.isPlaced || false,
+        },
+      };
+    });
+
+    const stats = {
+      total: enriched.length,
+      shortlisted: enriched.filter(s => s.currentStage === "SHORTLISTED").length,
+      waitlisted: enriched.filter(s => s.currentStage === "WAITLISTED").length,
+      inProgress: enriched.filter(s => ["R1","R2","R3","R4"].includes(s.currentStage)).length,
+      offered: enriched.filter(s => s.currentStage === "OFFERED").length,
+      rejected: enriched.filter(s => s.currentStage === "REJECTED").length,
+    };
+
+    return res.json({ company, shortlists: enriched, stats });
+  } catch (err) {
+    logger.error("getCompanyShortlistForViewer error", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
 
 export const getSeasonsForViewer = async (req, res) => {
   try {
@@ -54,12 +146,15 @@ export const getConfirmedForViewer = async (req, res) => {
       .sort({ approvedAt: -1, createdAt: -1 })
       .lean();
 
+    // Filter out offers whose student was deleted (studentId is null after populate)
+    const validOffers = confirmedOffers.filter(o => o.studentId != null);
+
     // Batch-load Student docs (one query instead of N) to get rollNumber
-    const vUserIds = confirmedOffers.map(o => o.studentId._id);
+    const vUserIds = validOffers.map(o => o.studentId._id);
     const vStudentDocs = await Student.find({ userId: { $in: vUserIds } }).select('userId rollNumber').lean();
     const vRollMap = new Map(vStudentDocs.map(s => [s.userId.toString(), s.rollNumber]));
 
-    const enrichedOffers = confirmedOffers.map(offer => {
+    const enrichedOffers = validOffers.map(offer => {
       offer.studentId.rollNumber = vRollMap.get(offer.studentId._id.toString()) || "";
       offer.studentId.programme = offer.studentId.programme || null;
       offer.studentId.department = offer.studentId.department || null;
