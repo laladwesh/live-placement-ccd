@@ -72,9 +72,32 @@ export default function StudentDashboard() {
     const matchesSearch = shortlist.companyId?.name
       ?.toLowerCase()
       .includes(searchTerm.toLowerCase());
-    const matchesFilter = filterStage === "ALL" || shortlist.stage === filterStage || shortlist.status === filterStage;
+    const matchesFilter = filterStage === "ALL" || shortlist.display_status === filterStage;
     return matchesSearch && matchesFilter;
   });
+
+  // Maps display_status to a label + badge color. "OFFERED" only ever appears once an offer
+  // is admin-approved (see student.controller.js:getMyShortlists) — a POC-created offer still
+  // awaiting approval shows the student's underlying interview stage instead, as if no offer
+  // exists yet.
+  const STATUS_BADGES = {
+    SHORTLISTED: { label: "Shortlisted", className: "bg-blue-100 text-blue-800" },
+    WAITLISTED: { label: "Waitlisted", className: "bg-yellow-100 text-yellow-800" },
+    R1: { label: "Round 1", className: "bg-indigo-100 text-indigo-800" },
+    R2: { label: "Round 2", className: "bg-indigo-100 text-indigo-800" },
+    R3: { label: "Round 3", className: "bg-indigo-100 text-indigo-800" },
+    R4: { label: "Round 4", className: "bg-indigo-100 text-indigo-800" },
+    REJECTED: { label: "Rejected", className: "bg-red-100 text-red-800" },
+    OFFERED: { label: "Offered", className: "bg-green-100 text-green-800" },
+  };
+  const StatusBadge = ({ status }) => {
+    const badge = STATUS_BADGES[status] || { label: status || "Pending", className: "bg-slate-100 text-slate-700" };
+    return (
+      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${badge.className}`}>
+        {badge.label}
+      </span>
+    );
+  };
 
   // const StatCard = ({ title, value, icon, color }) => (
   //   <div className={`bg-white border-l-4 ${color} rounded-lg p-4 shadow-sm`}>
@@ -185,7 +208,6 @@ export default function StudentDashboard() {
               />
             </div>
 
-            {/* Filter by Stage - Removed OFFERED and REJECTED */}
             <div className="md:w-64">
               <select
                 value={filterStage}
@@ -199,6 +221,8 @@ export default function StudentDashboard() {
                 <option value="R2">Round 2</option>
                 <option value="R3">Round 3</option>
                 <option value="R4">Round 4</option>
+                <option value="OFFERED">Offered</option>
+                <option value="REJECTED">Rejected</option>
               </select>
             </div>
           </div>
@@ -235,7 +259,9 @@ export default function StudentDashboard() {
             </div>
             <div className="text-right">
               <div className="text-sm text-slate-500">Status</div>
-              <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">{shortlist.stage || 'Pending'}</div>
+              <div className="mt-1">
+                <StatusBadge status={shortlist.display_status} />
+              </div>
             </div>
           </div>
         </div>
@@ -255,6 +281,9 @@ export default function StudentDashboard() {
             <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
               POCs
             </th>
+            <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
+              Status
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200">
@@ -266,7 +295,7 @@ export default function StudentDashboard() {
               <td className="px-6 py-4 text-slate-700">
                 {shortlist.companyId?.venue || "—"}
               </td>
-              
+
               <td className="px-6 py-4 text-slate-700">
                 {shortlist.companyId?.POCs?.length > 0 ? (
                     shortlist.companyId.POCs.map((poc) => (
@@ -274,6 +303,9 @@ export default function StudentDashboard() {
                         {poc.name} : {poc.phoneNo}
                       </span>
                       ))):("—")}
+              </td>
+              <td className="px-6 py-4">
+                <StatusBadge status={shortlist.display_status} />
               </td>
             </tr>
           ))}

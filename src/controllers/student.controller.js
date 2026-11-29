@@ -50,26 +50,39 @@ export const getMyShortlists = async (req, res) => {
 
     // Filter out companies where:
     // 1. Process is completed
-    // 2. Student is REJECTED by POC
-    // 3. Offer was REJECTED by admin
+    // 2. Offer was REJECTED by admin
+    // Interview-stage REJECTED (stage === "REJECTED", a POC rejection) is intentionally
+    // NOT filtered here anymore — students now see that status too (display_status below).
     const activeShortlists = shortlists.filter(s => {
       // Remove if process completed
       if (s.companyId?.isProcessCompleted) return false;
-      
-      // Remove if student is rejected by POC
-      if (s.stage === "REJECTED") return false;
-      
-      // Remove if offer was rejected by admin
+
+      // Remove if offer was rejected by admin — a separate, admin-side action unrelated to
+      // interview-stage rejection, and still hidden from the student same as before.
       if (rejectedOfferCompanyIds.has(s.companyId._id.toString())) return false;
-      
+
       return true;
     });
 
     // Enrich shortlists with offer status
     const enrichedShortlists = activeShortlists.map(s => {
       // Check if there's a pending offer for this company
-      if (pendingOfferCompanyIds.has(s.companyId._id.toString())) {
+      const hasPendingOffer = pendingOfferCompanyIds.has(s.companyId._id.toString());
+      if (hasPendingOffer) {
         s.hasPendingOffer = true;
+      }
+
+      // display_status: the single value the student-facing Status column should show.
+      // A POC-created offer is NOT shown as "OFFERED" until admin approves it (isOffered is
+      // set true at POC-creation time, before approval — hasPendingOffer is what actually
+      // distinguishes "pending admin approval" from "confirmed") — until then the student
+      // just sees their underlying interview stage/status, as if no offer exists yet.
+      if (s.isOffered && !hasPendingOffer) {
+        s.display_status = "OFFERED";
+      } else if (s.stage) {
+        s.display_status = s.stage; // R1 | R2 | R3 | R4 | REJECTED
+      } else {
+        s.display_status = s.status; // SHORTLISTED | WAITLISTED
       }
 
       return s;
@@ -81,11 +94,13 @@ export const getMyShortlists = async (req, res) => {
       shortlisted: activeShortlists.filter(s => s.status === Status.SHORTLISTED).length,
       waitlisted: activeShortlists.filter(s => s.status === Status.WAITLISTED).length,
       inInterview: activeShortlists.filter(s => s.stage && [Stage.R1, Stage.R2, Stage.R3, Stage.R4].includes(s.stage)).length,
-      offered: activeShortlists.filter(s => s.isOffered).length,
-      rejected: 0 // Don't show rejected in stats since we filter them out
+      // Matches display_status === "OFFERED" — a pending (not yet admin-approved) offer
+      // doesn't count as offered here either, same reasoning as display_status above.
+      offered: activeShortlists.filter(s => s.display_status === "OFFERED").length,
+      rejected: activeShortlists.filter(s => s.stage === Stage.REJECTED).length,
     };
 
-    logger.info(`Student ${studentId} fetched ${activeShortlists.length} active shortlists (rejected by POC and admin-rejected offers hidden)`);
+    logger.info(`Student ${studentId} fetched ${activeShortlists.length} active shortlists (admin-rejected offers hidden)`);
 
     res.json({
       success: true,
