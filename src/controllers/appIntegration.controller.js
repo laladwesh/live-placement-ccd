@@ -369,11 +369,12 @@ export const getInterviewAreaAccess = async (req, res) => {
     // those two values — so this doubles as both the existence check and the detail list.
     const shortlists = await Shortlist.find({ studentId: userDoc._id })
       .select("companyId companyName status stage")
-      .populate("companyId", "name")
+      .populate("companyId", "name description")
       .lean();
     const companies = shortlists.map((sl) => ({
       companyId: sl.companyId?._id ?? sl.companyId,
       companyName: sl.companyId?.name ?? sl.companyName ?? null,
+      description: sl.companyId?.description || null,
       status: sl.status,
       stage: sl.stage || null,
     }));
