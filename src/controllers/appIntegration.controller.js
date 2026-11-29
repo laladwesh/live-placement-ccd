@@ -7,9 +7,36 @@
 import Company from "../models/company.model.js";
 import User from "../models/user.model.js";
 import Student from "../models/student.model.js";
-import Shortlist from "../models/shortlist.model.js";
+import Shortlist, { Status, Stage } from "../models/shortlist.model.js";
+import Offer, { ApprovalStatus } from "../models/offer.model.js";
 import StudentPresence from "../models/studentPresence.model.js";
 import { logger } from "../utils/logger.js";
+
+// Shared by getStudent/getInterviewAreaAccess/getStudentSummary — roll number OR email lookup.
+// Returns { userDoc, studentDoc } (both lean), either of which may be null if not found.
+async function findUserAndStudent(rollNumberOrEmail) {
+  const isEmail = rollNumberOrEmail.includes("@");
+  let userDoc = null;
+  let studentDoc = null;
+
+  if (isEmail) {
+    userDoc = await User.findOne({ emailId: rollNumberOrEmail.toLowerCase() }).lean();
+    if (userDoc) {
+      studentDoc = await Student.findOne({ userId: userDoc._id, placementYear: null })
+        .populate("placedCompany", "name")
+        .lean();
+    }
+  } else {
+    studentDoc = await Student.findOne({ rollNumber: rollNumberOrEmail, placementYear: null })
+      .populate("placedCompany", "name")
+      .lean();
+    if (studentDoc) {
+      userDoc = await User.findById(studentDoc.userId).lean();
+    }
+  }
+
+  return { userDoc, studentDoc };
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -311,7 +338,9 @@ export const listStudents = async (req, res) => {
 // ── GET /app-integration/interview-area-access/:rollNumberOrEmail ───────────
 // Gate-entry check, same contract as the placement portal's
 // GET /app-satisfied/interview-area-access/:rollnumber: eligible = has at least
-// one shortlist/waitlist entry (any company) AND is not already placed.
+// one shortlist/waitlist entry (any company) AND is not already placed. Also
+// returns the full list of companies the student is shortlisted/waitlisted on
+// (one Shortlist query doubles as both the existence check and that detail list).
 export const getInterviewAreaAccess = async (req, res) => {
   try {
     const { rollNumberOrEmail } = req.params;
@@ -336,11 +365,21 @@ export const getInterviewAreaAccess = async (req, res) => {
       return res.status(404).json({ status: "error", msg: "Student not found" });
     }
 
-    // Any row at all means shortlisted or waitlisted — the schema's status enum only
-    // has those two values, so existence alone is the check (no status filter needed).
-    const hasShortlist = await Shortlist.exists({ studentId: userDoc._id });
+    // Every row here is shortlisted or waitlisted — the schema's status enum only has
+    // those two values — so this doubles as both the existence check and the detail list.
+    const shortlists = await Shortlist.find({ studentId: userDoc._id })
+      .select("companyId companyName status stage")
+      .populate("companyId", "name")
+      .lean();
+    const companies = shortlists.map((sl) => ({
+      companyId: sl.companyId?._id ?? sl.companyId,
+      companyName: sl.companyId?.name ?? sl.companyName ?? null,
+      status: sl.status,
+      stage: sl.stage || null,
+    }));
+    const hasShortlist = companies.length > 0;
     const isPlaced = !!studentDoc.isPlaced;
-    const eligible = !isPlaced && !!hasShortlist;
+    const eligible = !isPlaced && hasShortlist;
 
     return res.json({
       status: "success",
@@ -350,12 +389,98 @@ export const getInterviewAreaAccess = async (req, res) => {
         name: userDoc.name || "",
         email: userDoc.emailId || "",
         eligible,
-        has_shortlist: !!hasShortlist,
+        has_shortlist: hasShortlist,
         is_placed: isPlaced,
+        companies,
       },
     });
   } catch (err) {
     logger.error("[appIntegration] getInterviewAreaAccess error:", err);
+    return res.status(500).json({ status: "error", msg: "Server error" });
+  }
+};
+
+// ── GET /app-integration/student-summary/:rollNumberOrEmail ─────────────────
+// Same summary a logged-in student sees on the DDay portal itself (GET /api/student/
+// shortlists + /api/student/profile, student.controller.js), just looked up by roll
+// number/email instead of the student's own JWT — so the app can show identical data.
+// Same filtering rules as the portal: hides companies whose process is completed, where
+// the student was POC-rejected (stage REJECTED), or where admin rejected the offer.
+export const getStudentSummary = async (req, res) => {
+  try {
+    const { rollNumberOrEmail } = req.params;
+    const { userDoc, studentDoc } = await findUserAndStudent(rollNumberOrEmail);
+
+    if (!studentDoc || !userDoc) {
+      return res.status(404).json({ status: "error", msg: "Student not found" });
+    }
+
+    const studentId = userDoc._id;
+
+    const [shortlists, pendingOffers, rejectedOffers] = await Promise.all([
+      Shortlist.find({ studentId })
+        .populate({
+          path: "companyId",
+          select: "name venue isProcessCompleted POCs",
+          populate: { path: "POCs", select: "name emailId phoneNo" },
+        })
+        .sort({ createdAt: -1 })
+        .lean(),
+      Offer.find({ studentId, approvalStatus: ApprovalStatus.PENDING }).select("companyId").lean(),
+      Offer.find({ studentId, approvalStatus: ApprovalStatus.REJECTED }).select("companyId").lean(),
+    ]);
+
+    const pendingOfferCompanyIds = new Set(pendingOffers.map((o) => o.companyId.toString()));
+    const rejectedOfferCompanyIds = new Set(rejectedOffers.map((o) => o.companyId.toString()));
+
+    const activeShortlists = shortlists.filter((s) => {
+      if (!s.companyId) return false; // deleted company ref
+      if (s.companyId.isProcessCompleted) return false;
+      if (s.stage === Stage.REJECTED) return false;
+      if (rejectedOfferCompanyIds.has(s.companyId._id.toString())) return false;
+      return true;
+    });
+
+    const companies = activeShortlists.map((s) => ({
+      companyId: s.companyId._id,
+      companyName: s.companyId.name,
+      venue: s.companyId.venue || null,
+      status: s.status,
+      stage: s.stage || null,
+      isOffered: s.isOffered,
+      hasPendingOffer: pendingOfferCompanyIds.has(s.companyId._id.toString()),
+      isStudentPlaced: s.isStudentPlaced,
+      studentPlacedCompany: s.studentPlacedCompany || null,
+      pocs: (s.companyId.POCs || []).map((p) => ({
+        name: p.name,
+        email: p.emailId,
+        phone: p.phoneNo || null,
+      })),
+    }));
+
+    const stats = {
+      total: activeShortlists.length,
+      shortlisted: activeShortlists.filter((s) => s.status === Status.SHORTLISTED).length,
+      waitlisted: activeShortlists.filter((s) => s.status === Status.WAITLISTED).length,
+      inInterview: activeShortlists.filter((s) => s.stage && [Stage.R1, Stage.R2, Stage.R3, Stage.R4].includes(s.stage)).length,
+      offered: activeShortlists.filter((s) => s.isOffered).length,
+    };
+
+    return res.json({
+      status: "success",
+      data: {
+        student_id: studentId,
+        roll_number: studentDoc.rollNumber || "",
+        name: userDoc.name || "",
+        email: userDoc.emailId || "",
+        is_placed: !!studentDoc.isPlaced,
+        placed_company: studentDoc.placedCompany?.name || null,
+        stats,
+        companies,
+      },
+    });
+  } catch (err) {
+    logger.error("[appIntegration] getStudentSummary error:", err);
     return res.status(500).json({ status: "error", msg: "Server error" });
   }
 };

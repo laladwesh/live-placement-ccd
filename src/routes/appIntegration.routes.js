@@ -13,9 +13,14 @@
  *   GET /app-integration/students                   — all students: name/roll/email + shortlist/presence/placement
  *                                                     optional ?limit=<n>&page=<n>
  *   GET /app-integration/students/:rollNumberOrEmail — single student by roll number OR email
+ *   GET /app-integration/student-summary/:rollNumberOrEmail — same stats+shortlist summary a
+ *                                                     student sees on their own DDay portal
+ *                                                     dashboard (filtered the same way)
  *   GET /app-integration/interview-area-access/:rollNumberOrEmail — gate-entry check:
  *                                                     eligible = has a shortlist/waitlist
- *                                                     entry on any company AND is not placed
+ *                                                     entry on any company AND is not placed;
+ *                                                     also returns the full companies[] list
+ *                                                     (companyId, companyName, status, stage)
  */
 
 import express from "express";
@@ -27,6 +32,7 @@ import {
   getPOCDetailsByEmail,
   listStudents,
   getStudent,
+  getStudentSummary,
   getInterviewAreaAccess,
 } from "../controllers/appIntegration.controller.js";
 
@@ -41,5 +47,6 @@ router.get("/pocs/:companyId",             listPOCsByCompany);
 router.get("/students",                    listStudents);
 router.get("/interview-area-access/:rollNumberOrEmail", getInterviewAreaAccess);
 router.get("/students/:rollNumberOrEmail", getStudent);
+router.get("/student-summary/:rollNumberOrEmail", getStudentSummary);
 
 export default router;
