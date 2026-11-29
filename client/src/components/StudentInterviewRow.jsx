@@ -146,6 +146,11 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
     return presence.companyId?.toString() === companyId?.toString() ? "busy-here" : "busy-elsewhere";
   })();
 
+  // The backend (presence.controller.js:getPresenceForCompany) never sends the competing
+  // company's name/id to a POC for a "busy-elsewhere" student — only round/enteredAt, which
+  // don't identify the company. Round-only label, same text everywhere this shows.
+  const busyElsewhereLabel = presence?.round ? `In interview elsewhere · ${presence.round}` : "In interview elsewhere";
+
   const handleEnterPresence = async (roundOverride) => {
     const round = roundOverride || (currentStage?.startsWith("R") ? currentStage : "R1");
     setCheckingIn(true);
@@ -238,7 +243,7 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
               )}
               {presence && presenceStatus === "busy-elsewhere" && (
                 <span className="hidden sm:inline-flex" style={{ alignItems: "center", gap: 3, padding: "1px 7px", fontSize: 11, fontWeight: 700, borderRadius: 2, background: "#FEF0ED", color: "#C0300A", border: "1px solid #F4C5B6", whiteSpace: "nowrap" }}>
-                  {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
+                  {busyElsewhereLabel}
                 </span>
               )}
             </div>
@@ -253,7 +258,7 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
                 )}
                 {presenceStatus === "busy-elsewhere" && (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", fontSize: 11, fontWeight: 700, borderRadius: 2, background: "#FEF0ED", color: "#C0300A", border: "1px solid #F4C5B6" }}>
-                    {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
+                    {busyElsewhereLabel}
                   </span>
                 )}
               </div>
@@ -324,9 +329,9 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
                 {presenceStatus === "busy-elsewhere" && (
                   <span
                     style={{ padding: "3px 10px", fontSize: 12, fontWeight: 600, borderRadius: 2, background: "#F4F2F1", color: "#8D9096", border: "1px solid #E9E9EB", cursor: "not-allowed" }}
-                    title={`${shortlist.student?.name} is currently in an interview at ${presence.companyName || "another company"}`}
+                    title={`${shortlist.student?.name} is currently in an interview at another company`}
                   >
-                    {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
+                    {busyElsewhereLabel}
                   </span>
                 )}
               </>

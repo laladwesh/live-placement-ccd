@@ -182,8 +182,12 @@ export const getPresenceForCompany = async (req, res) => {
         // Busy at THIS company — expose round/enteredAt for the POC's own UI
         map[uid] = { status: "busy", companyId: p.companyId, round: p.round, enteredAt: p.enteredAt };
       } else {
-        // Busy at a competing company — expose company + round so POCs know where the student is
-        map[uid] = { status: "busy", companyId: p.companyId, companyName: p.companyName, round: p.round, enteredAt: p.enteredAt };
+        // Busy at a competing company — the competing company's identity must NOT be exposed
+        // to this POC (that's exactly what the student's own "POC Contacts" list in
+        // StudentDetailsModal.jsx is for — it lets POCs coordinate by phone without ever
+        // learning which company). round/enteredAt alone don't identify the company, so those
+        // are still safe to expose.
+        map[uid] = { status: "busy", round: p.round, enteredAt: p.enteredAt };
       }
     });
 
