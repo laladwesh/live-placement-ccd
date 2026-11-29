@@ -944,29 +944,34 @@ export const markProcessCompleted = async (req, res) => {
 export const getStudentCrossCompanyDetails = async (req, res) => {
   try {
     const { studentId } = req.params;
-    
-    // Find student user
-    const studentUser = await User.findById(studentId).lean();
-    if (!studentUser) {
-      return res.status(404).json({ message: "Student not found" });
-    }
 
-    // Fetch shortlists — only need POC contacts, no company names or statuses
-    const shortlists = await Shortlist.find({ studentId: studentId })
+    const [studentUser, pocCompany] = await Promise.all([
+      User.findById(studentId).lean(),
+      // Find the company this POC belongs to (for slot/description filtering)
+      Company.findOne({ POCs: req.user._id, placementYear: null }).select("description").lean(),
+    ]);
+
+    if (!studentUser) return res.status(404).json({ message: "Student not found" });
+
+    const slotDescription = pocCompany?.description || null;
+
+    // Fetch shortlists — filter to same-slot companies if POC has a description
+    const shortlists = await Shortlist.find({ studentId })
       .populate({
         path: 'companyId',
-        select: 'POCs',
-        populate: {
-          path: 'POCs',
-          select: 'name phoneNo'
-        }
+        select: 'POCs description',
+        populate: { path: 'POCs', select: 'name phoneNo' },
       })
       .lean();
 
-    // Flatten all POC contacts across companies, deduplicate by phone
-    // Include companyId so the frontend can highlight POCs whose company has the student busy
+    // Keep only companies in the same slot (same description); if no description, show all
+    const slotShortlists = slotDescription
+      ? shortlists.filter(s => s.companyId?.description === slotDescription)
+      : shortlists;
+
+    // Flatten POC contacts, deduplicate by phone, include companyId for busy-highlight
     const seen = new Set();
-    const pocs = shortlists
+    const pocs = slotShortlists
       .flatMap(s => Array.isArray(s.companyId?.POCs)
         ? s.companyId.POCs.map(p => ({ ...p, _companyId: s.companyId._id?.toString() }))
         : [])
@@ -979,12 +984,8 @@ export const getStudentCrossCompanyDetails = async (req, res) => {
       .map(p => ({ name: p.name, phone: p.phoneNo, companyId: p._companyId }));
 
     return res.json({
-      student: {
-        name: studentUser.name,
-        email: studentUser.emailId,
-        phone: studentUser.phoneNo
-      },
-      pocs
+      student: { name: studentUser.name, email: studentUser.emailId, phone: studentUser.phoneNo },
+      pocs,
     });
 
   } catch (err) {

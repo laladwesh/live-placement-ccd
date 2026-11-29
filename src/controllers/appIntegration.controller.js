@@ -381,6 +381,11 @@ export const getInterviewAreaAccess = async (req, res) => {
     const hasShortlist = companies.length > 0;
     const isPlaced = !!studentDoc.isPlaced;
     const eligible = !isPlaced && hasShortlist;
+    // Coordinators enter a slot code (e.g. "1.1", "1.2") in each company's Description field
+    // (Edit Company modal) — this flattens every company the student is shortlisted/waitlisted
+    // on into just that list of slot codes, for callers that only need "which slots is this
+    // student in" without walking the full companies[] array themselves.
+    const slotSummary = Array.from(new Set(companies.map((c) => c.description).filter(Boolean)));
 
     return res.json({
       status: "success",
@@ -392,6 +397,7 @@ export const getInterviewAreaAccess = async (req, res) => {
         eligible,
         has_shortlist: hasShortlist,
         is_placed: isPlaced,
+        slot_summary: slotSummary,
         companies,
       },
     });

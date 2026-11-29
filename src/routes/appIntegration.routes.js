@@ -20,7 +20,11 @@
  *                                                     eligible = has a shortlist/waitlist
  *                                                     entry on any company AND is not placed;
  *                                                     also returns the full companies[] list
- *                                                     (companyId, companyName, status, stage)
+ *                                                     (companyId, companyName, description,
+ *                                                     status, stage) and slot_summary — every
+ *                                                     company's description field flattened
+ *                                                     into a list of slot codes (e.g. "1.1",
+ *                                                     "1.2", as entered in Edit Company)
  */
 
 import express from "express";
