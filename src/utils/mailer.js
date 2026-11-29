@@ -58,7 +58,7 @@ function buildOfferApprovalHtml({ studentName, companyName }) {
                       By the end of the day, your offer details will be displayed in the placement portal.<br/>
                       Please do not reply to this email. All queries are to be handled through <b>ccd_queries@iitg.ac.in</b>.<br/><br/>
                       Your access to the <b>Placement Portal</b> and the <b>D-Day Portal</b> has now been blocked.<br/><br/>
-                      <b>Note:</b> Your portal access will be restored in <b>Phase-2</b> as per CCD policy.<br/><br/>
+                      <b>Note:</b> If your salary is less than 10 LPA and your overall branch placement percentage exceeds 50%, your portal access will be restored in <b>Phase-2</b> as per CCD policy.<br/><br/>
                       CCD wishes you all the very best for your career ahead. Congratulations, ${studentName || "Student"}!<br/><br/>
                       Warm regards,<br/>
                       Center for Career Development (CCD)<br/>
