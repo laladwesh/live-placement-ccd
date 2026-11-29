@@ -6,6 +6,7 @@ import Shortlist, { Status, Stage, InterviewStatus } from "../models/shortlist.m
 import Offer, { OfferStatus } from "../models/offer.model.js";
 import User from "../models/user.model.js";
 import Student from "../models/student.model.js";
+import StudentPresence from "../models/studentPresence.model.js";
 import { logger } from "../utils/logger.js";
 import { emitShortlistUpdate, emitOfferCreated, emitStudentAdded, emitOfferStatusUpdate, emitOfferReverted } from "../config/socket.js";
 import { emitCompanyProcessChanged } from "../config/socket.js";
@@ -945,10 +946,14 @@ export const getStudentCrossCompanyDetails = async (req, res) => {
   try {
     const { studentId } = req.params;
 
-    const [studentUser, pocCompany] = await Promise.all([
+    const [studentUser, pocCompany, presence] = await Promise.all([
       User.findById(studentId).lean(),
       // Find the company this POC belongs to (for slot/description filtering)
       Company.findOne({ POCs: req.user._id, placementYear: null }).select("description").lean(),
+      // Current presence, for the "busy here now" highlight below — compared against each
+      // listed POC's companyId SERVER-SIDE only; the company identity itself (name or id)
+      // never leaves this function, same rule as presence.controller.js:getPresenceForCompany.
+      StudentPresence.findOne({ studentId }).lean(),
     ]);
 
     if (!studentUser) return res.status(404).json({ message: "Student not found" });
@@ -969,7 +974,14 @@ export const getStudentCrossCompanyDetails = async (req, res) => {
       ? shortlists.filter(s => s.companyId?.description === slotDescription)
       : shortlists;
 
-    // Flatten POC contacts, deduplicate by phone, include companyId for busy-highlight
+    // A POC's company counts as "busy here now" only when the student is actually mid-interview
+    // there right now (status "busy"), not just shortlisted/placed — matches the same "busy"
+    // check used everywhere else presence is surfaced.
+    const busyCompanyId = presence?.status === "busy" ? presence.companyId?.toString() : null;
+
+    // Flatten POC contacts, deduplicate by phone. isBusyHere highlights which listed contact's
+    // company the student is actually with right now — the company's identity (name, id) is
+    // never sent to the client, only this boolean.
     const seen = new Set();
     const pocs = slotShortlists
       .flatMap(s => Array.isArray(s.companyId?.POCs)
@@ -981,7 +993,7 @@ export const getStudentCrossCompanyDetails = async (req, res) => {
         seen.add(phone);
         return true;
       })
-      .map(p => ({ name: p.name, phone: p.phoneNo, companyId: p._companyId }));
+      .map(p => ({ name: p.name, phone: p.phoneNo, isBusyHere: busyCompanyId != null && p._companyId === busyCompanyId }));
 
     return res.json({
       student: { name: studentUser.name, email: studentUser.emailId, phone: studentUser.phoneNo },
