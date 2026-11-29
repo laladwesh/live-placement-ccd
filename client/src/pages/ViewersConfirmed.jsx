@@ -132,6 +132,20 @@ export default function ViewersConfirmed() {
 
   return (
     <main className="px-6 py-6">
+      {/* Total Selected — unfiltered count for the selected season, so filtering the table
+          below never changes this headline number (that's what "shown" under the title is for). */}
+      <div className="mb-4 flex flex-wrap gap-3">
+        <div
+          className="flex items-center gap-3 bg-white"
+          style={{ border: '1px solid #E4E1E0', borderRadius: 4, padding: '12px 20px', minWidth: 180 }}
+        >
+          <div>
+            <div style={{ fontSize: 26, fontWeight: 700, color: '#161B22', lineHeight: 1.1 }}>{offers.length}</div>
+            <div style={{ fontSize: 12, color: '#666B72', marginTop: 2 }}>Total Selected Till Now</div>
+          </div>
+        </div>
+      </div>
+
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#161B22', margin: 0 }}>Confirmed Placements</h1>
