@@ -60,6 +60,21 @@ const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isVi
         ) : data ? (
           <div className="space-y-5">
 
+            {/* Presence banner — real-time via parent's presenceMap (socket-driven), no company name shown */}
+            {isPOC && presence?.status === "busy" && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 6, background: "#FFF8E6", border: "1px solid #F5D87A" }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#D97706", flexShrink: 0 }} />
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#7B5700" }}>
+                  Currently in interview{presence.round ? ` · ${presence.round}` : ""}
+                  {presence.enteredAt && (
+                    <span style={{ fontSize: 11, fontWeight: 400, color: "#92680A", marginLeft: 8 }}>
+                      since {new Date(presence.enteredAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
+
             {/* Student contact card */}
             <div style={{ background: "#F8F9FB", border: "1px solid #E4E1E0", borderRadius: 6, padding: "14px 16px" }}>
               <p style={{ fontSize: 11, fontWeight: 700, color: "#8D9096", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 }}>
@@ -118,14 +133,24 @@ const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isVi
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {uniquePOCs.map((poc, i) => (
-                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: "#fff", border: "1px solid #E4E1E0", borderRadius: 4 }}>
+                    {uniquePOCs.map((poc, i) => {
+                      const isActive = presence?.status === "busy" && poc.companyId && poc.companyId === presence?.companyId?.toString();
+                      return (
+                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: isActive ? "#FFFBEB" : "#fff", border: `1px solid ${isActive ? "#F5D87A" : "#E4E1E0"}`, borderRadius: 4 }}>
                         {/* Avatar */}
-                        <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#E8EDF5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: "#14213D", flexShrink: 0 }}>
-                          {poc.name?.charAt(0)?.toUpperCase() || "?"}
+                        <div style={{ position: "relative", flexShrink: 0 }}>
+                          <div style={{ width: 32, height: 32, borderRadius: "50%", background: isActive ? "#FEF3C7" : "#E8EDF5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: isActive ? "#92400E" : "#14213D" }}>
+                            {poc.name?.charAt(0)?.toUpperCase() || "?"}
+                          </div>
+                          {isActive && (
+                            <span style={{ position: "absolute", bottom: 0, right: 0, width: 9, height: 9, borderRadius: "50%", background: "#D97706", border: "2px solid #fff" }} />
+                          )}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: 14, color: "#1E2532" }}>{poc.name}</div>
+                          <div style={{ fontWeight: 600, fontSize: 14, color: "#1E2532", display: "flex", alignItems: "center", gap: 6 }}>
+                            {poc.name}
+                            {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "#92400E", background: "#FEF3C7", border: "1px solid #F5D87A", borderRadius: 3, padding: "1px 6px", letterSpacing: 0.3 }}>IN INTERVIEW</span>}
+                          </div>
                           {poc.phone && poc.phone !== "N/A" && (
                             <a href={`tel:${poc.phone}`} style={{ fontSize: 13, color: "#14213D", textDecoration: "none", fontWeight: 500 }}>
                               {poc.phone}
@@ -141,7 +166,8 @@ const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isVi
                           </a>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

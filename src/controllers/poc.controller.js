@@ -964,16 +964,19 @@ export const getStudentCrossCompanyDetails = async (req, res) => {
       .lean();
 
     // Flatten all POC contacts across companies, deduplicate by phone
+    // Include companyId so the frontend can highlight POCs whose company has the student busy
     const seen = new Set();
     const pocs = shortlists
-      .flatMap(s => Array.isArray(s.companyId?.POCs) ? s.companyId.POCs : [])
+      .flatMap(s => Array.isArray(s.companyId?.POCs)
+        ? s.companyId.POCs.map(p => ({ ...p, _companyId: s.companyId._id?.toString() }))
+        : [])
       .filter(p => {
         const phone = p?.phoneNo;
         if (!p?.name || !phone || phone === "N/A" || seen.has(phone)) return false;
         seen.add(phone);
         return true;
       })
-      .map(p => ({ name: p.name, phone: p.phoneNo }));
+      .map(p => ({ name: p.name, phone: p.phoneNo, companyId: p._companyId }));
 
     return res.json({
       student: {
