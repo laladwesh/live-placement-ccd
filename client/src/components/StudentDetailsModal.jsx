@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Modal from './Modal';
 import api from '../api/axios';
 
-const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isViewer = false }) => {
+const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isViewer = false, presence = null }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
