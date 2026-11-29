@@ -864,26 +864,37 @@ async function pullShortlistForCompany(company) {
     // portal when it's set — this guard is the fallback for when that push failed.
     const exists = await Shortlist.findOne({ studentId: user._id, companyId: company._id });
     if (exists) {
-      if (exists.status !== newStatus && !exists.stage && !exists.isOffered && !exists.manualStatusOverride) {
+      const statusChanging = exists.status !== newStatus && !exists.stage && !exists.isOffered && !exists.manualStatusOverride;
+      if (statusChanging) {
         exists.status = newStatus;
         await exists.save();
-
-        if (isWaitlisted) {
-          studentDoc.shortlistedCompanies.pull(company._id);
-          if (!studentDoc.waitlistedCompanies.includes(company._id)) studentDoc.waitlistedCompanies.push(company._id);
-          company.shortlistedStudents.pull(user._id);
-          if (!company.waitlistedStudents.includes(user._id)) company.waitlistedStudents.push(user._id);
-        } else {
-          studentDoc.waitlistedCompanies.pull(company._id);
-          if (!studentDoc.shortlistedCompanies.includes(company._id)) studentDoc.shortlistedCompanies.push(company._id);
-          company.waitlistedStudents.pull(user._id);
-          if (!company.shortlistedStudents.includes(user._id)) company.shortlistedStudents.push(user._id);
-        }
-        await studentDoc.save();
-        updated++;
-      } else {
-        skipped++;
       }
+
+      // Repair Student/Company array membership EVERY time this row already exists, not only
+      // when the status is actively changing. Previously this block only ran on a status flip,
+      // so a row whose status was already correct but whose Student.shortlistedCompanies/
+      // waitlistedCompanies array had drifted out of sync (e.g. the array got wiped on season
+      // reactivation, or the Student doc was recreated after this Shortlist row already existed)
+      // never got repaired — it just silently stayed wrong on every future sync. This made the
+      // "Shortlisted" count on Student Management undercount real shortlists for anyone this
+      // happened to (see: Gaurav-Anand-style gaps, but for existing rows instead of missing ones).
+      const finalStatus = exists.status; // reflects statusChanging's update above, if any
+      const finalIsWaitlisted = finalStatus === Status.WAITLISTED;
+      if (finalIsWaitlisted) {
+        studentDoc.shortlistedCompanies.pull(company._id);
+        if (!studentDoc.waitlistedCompanies.includes(company._id)) studentDoc.waitlistedCompanies.push(company._id);
+        company.shortlistedStudents.pull(user._id);
+        if (!company.waitlistedStudents.includes(user._id)) company.waitlistedStudents.push(user._id);
+      } else {
+        studentDoc.waitlistedCompanies.pull(company._id);
+        if (!studentDoc.shortlistedCompanies.includes(company._id)) studentDoc.shortlistedCompanies.push(company._id);
+        company.waitlistedStudents.pull(user._id);
+        if (!company.shortlistedStudents.includes(user._id)) company.shortlistedStudents.push(user._id);
+      }
+      await studentDoc.save();
+
+      if (statusChanging) updated++;
+      else skipped++;
       continue;
     }
 
