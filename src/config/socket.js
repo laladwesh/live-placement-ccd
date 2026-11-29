@@ -332,12 +332,24 @@ export function emitOfferStatusUpdate(data) {
  */
 export function emitStudentPresenceUpdate(studentId, presence, shortlistedCompanyIds) {
   if (!io) return;
-  const payload = { studentId, presence };
-  io.to(`student:${studentId}`).emit("student:presence", payload);
-  (shortlistedCompanyIds || []).forEach(cid => {
-    io.to(`company:${cid}`).emit("student:presence", payload);
+  const fullPayload = { studentId, presence };
+  io.to(`student:${studentId}`).emit("student:presence", fullPayload);
+  io.to("presence:admin").emit("student:presence", fullPayload);
+
+  // Company rooms get a SCOPED view, same rule as the REST snapshot
+  // (presence.controller.js:getPresenceForCompany) — a POC only learns the competing
+  // company's identity if the student is busy AT their own company; every other company room
+  // gets round/enteredAt only, with companyId/companyName stripped, so this socket fan-out
+  // can't leak what the REST endpoint already hides.
+  const presenceCompanyId = presence.companyId?.toString();
+  (shortlistedCompanyIds || []).forEach((cid) => {
+    const isHere = presence.status === "busy" && presenceCompanyId === cid.toString();
+    const scopedPresence =
+      isHere || presence.status !== "busy"
+        ? presence
+        : { status: presence.status, round: presence.round, enteredAt: presence.enteredAt };
+    io.to(`company:${cid}`).emit("student:presence", { studentId, presence: scopedPresence });
   });
-  io.to("presence:admin").emit("student:presence", payload);
   logger.info(`Emitted presence update for student ${studentId} (${presence.status})`);
 }
 
