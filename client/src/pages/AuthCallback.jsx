@@ -2,6 +2,7 @@
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { JWT_TOKEN_UPDATED_EVENT } from "../context/SocketContext";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -22,6 +23,9 @@ export default function AuthCallback() {
 
         // store token in localStorage (as you requested earlier)
         localStorage.setItem("jwt_token", token);
+        // SocketProvider's connection effect only runs once at app mount, before this token
+        // existed — this tells it to connect now instead of waiting for a page refresh.
+        window.dispatchEvent(new Event(JWT_TOKEN_UPDATED_EVENT));
 
         // Get user info to redirect to appropriate dashboard
         const userRes = await api.get("/users/me");
