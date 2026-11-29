@@ -182,8 +182,8 @@ export const getPresenceForCompany = async (req, res) => {
         // Busy at THIS company — expose round/enteredAt for the POC's own UI
         map[uid] = { status: "busy", companyId: p.companyId, round: p.round, enteredAt: p.enteredAt };
       } else {
-        // Busy at a competing company — only expose status, no competitor info
-        map[uid] = { status: "busy" };
+        // Busy at a competing company — expose company + round so POCs know where the student is
+        map[uid] = { status: "busy", companyId: p.companyId, companyName: p.companyName, round: p.round, enteredAt: p.enteredAt };
       }
     });
 

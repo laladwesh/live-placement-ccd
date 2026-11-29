@@ -238,7 +238,7 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
               )}
               {presence && presenceStatus === "busy-elsewhere" && (
                 <span className="hidden sm:inline-flex" style={{ alignItems: "center", gap: 3, padding: "1px 7px", fontSize: 11, fontWeight: 700, borderRadius: 2, background: "#FEF0ED", color: "#C0300A", border: "1px solid #F4C5B6", whiteSpace: "nowrap" }}>
-                  In interview elsewhere
+                  {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
                 </span>
               )}
             </div>
@@ -253,7 +253,7 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
                 )}
                 {presenceStatus === "busy-elsewhere" && (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", fontSize: 11, fontWeight: 700, borderRadius: 2, background: "#FEF0ED", color: "#C0300A", border: "1px solid #F4C5B6" }}>
-                    In interview elsewhere
+                    {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
                   </span>
                 )}
               </div>
@@ -324,9 +324,9 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
                 {presenceStatus === "busy-elsewhere" && (
                   <span
                     style={{ padding: "3px 10px", fontSize: 12, fontWeight: 600, borderRadius: 2, background: "#F4F2F1", color: "#8D9096", border: "1px solid #E9E9EB", cursor: "not-allowed" }}
-                    title={`${shortlist.student?.name} is currently in another interview`}
+                    title={`${shortlist.student?.name} is currently in an interview at ${presence.companyName || "another company"}`}
                   >
-                    In interview elsewhere
+                    {presence.companyName ? `At ${presence.companyName}${presence.round ? ` · ${presence.round}` : ""}` : "In interview elsewhere"}
                   </span>
                 )}
               </>
