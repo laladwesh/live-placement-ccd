@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
   // Close on Escape key
@@ -34,7 +35,14 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
     '2xl': 'max-w-2xl',
   };
 
-  return (
+  // Portaled straight to document.body — rendering this inline (as a normal descendant) left
+  // it at the mercy of whatever ancestor it happened to be nested under (a table row, a card
+  // with `transform`, an `overflow` container, etc). Any of those create their own CSS
+  // containing/stacking context, which traps a `position: fixed` element inside their bounds
+  // instead of the real viewport — the backdrop LOOKS like it covers the screen but the actual
+  // background elements outside that ancestor's box are never covered, so they stay clickable.
+  // A portal makes this a direct child of body, immune to that regardless of where it's used.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4"
       onClick={onClose}
@@ -59,7 +67,8 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
         )}
         <div className="px-6 py-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
