@@ -260,6 +260,13 @@ export default function CompanyDetails() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
+                  onClick={() => navigate(`/poc/companies/${companyId}/students`)}
+                  className="pp-btn2"
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  POC View
+                </button>
+                <button
                   onClick={() => setShowAddModal(true)}
                   className="pp-btn"
                   style={{ whiteSpace: 'nowrap' }}
