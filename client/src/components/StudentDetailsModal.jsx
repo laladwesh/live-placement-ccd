@@ -134,7 +134,10 @@ const StudentDetailsModal = ({ isOpen, onClose, studentId, isAdmin = false, isVi
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {uniquePOCs.map((poc, i) => {
-                      const isActive = presence?.status === "busy" && poc.companyId && poc.companyId === presence?.companyId?.toString();
+                      // Computed server-side (poc.controller.js:getStudentCrossCompanyDetails) by
+                      // comparing the student's live presence against each POC's own company —
+                      // the company's identity itself never reaches this component, only this flag.
+                      const isActive = !!poc.isBusyHere;
                       return (
                       <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: isActive ? "#FFFBEB" : "#fff", border: `1px solid ${isActive ? "#F5D87A" : "#E4E1E0"}`, borderRadius: 4 }}>
                         {/* Avatar */}

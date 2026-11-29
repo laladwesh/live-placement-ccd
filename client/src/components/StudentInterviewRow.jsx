@@ -147,9 +147,9 @@ export default function StudentInterviewRow({ shortlist, maxRounds, onStageUpdat
   })();
 
   // The backend (presence.controller.js:getPresenceForCompany) never sends the competing
-  // company's name/id to a POC for a "busy-elsewhere" student — only round/enteredAt, which
-  // don't identify the company. Round-only label, same text everywhere this shows.
-  const busyElsewhereLabel = presence?.round ? `In interview elsewhere · ${presence.round}` : "In interview elsewhere";
+  // company's name/id to a POC for a "busy-elsewhere" student. Deliberately plain, no round
+  // number either — same text everywhere this shows.
+  const busyElsewhereLabel = "In interview elsewhere";
 
   const handleEnterPresence = async (roundOverride) => {
     const round = roundOverride || (currentStage?.startsWith("R") ? currentStage : "R1");
