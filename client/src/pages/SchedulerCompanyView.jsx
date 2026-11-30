@@ -359,17 +359,18 @@ export default function SchedulerCompanyView() {
                       gridTemplateColumns: "36px 36px 1fr 110px 100px 90px",
                       alignItems: "center",
                       padding: "0 16px",
-                      height: 44,
+                      height: entry.isStudentPlaced ? 52 : 44,
                       borderBottom: "1px solid #E9E9EB",
-                      background: isDraggingThis ? "#F4F2F1" : entry.isStudentPlaced ? "#FAFFF8" : "#fff",
+                      borderLeft: entry.isStudentPlaced ? "3px solid #22C55E" : "3px solid transparent",
+                      background: isDraggingThis ? "#F4F2F1" : entry.isStudentPlaced ? "#F0FDF4" : "#fff",
                       opacity: isDraggingThis ? 0.4 : 1,
                       cursor: "grab",
                       userSelect: "none",
                       transition: "background 0.1s, opacity 0.1s",
                       fontSize: 13,
                     }}
-                    onMouseOver={e => { if (!isDraggingThis) e.currentTarget.style.background = "#F5F8FD"; }}
-                    onMouseOut={e  => { e.currentTarget.style.background = isDraggingThis ? "#F4F2F1" : entry.isStudentPlaced ? "#FAFFF8" : "#fff"; }}
+                    onMouseOver={e => { if (!isDraggingThis) e.currentTarget.style.background = entry.isStudentPlaced ? "#DCFCE7" : "#F5F8FD"; }}
+                    onMouseOut={e  => { e.currentTarget.style.background = isDraggingThis ? "#F4F2F1" : entry.isStudentPlaced ? "#F0FDF4" : "#fff"; }}
                   >
                     {/* Grip */}
                     <div style={{ color: "#DBDDE0", display: "flex", alignItems: "center" }}
@@ -414,9 +415,17 @@ export default function SchedulerCompanyView() {
                     {/* Placed */}
                     <div>
                       {entry.isStudentPlaced && (
-                        <span style={{ padding: "2px 7px", fontSize: 11, fontWeight: 600, borderRadius: 2, background: "#EFF6F0", color: "#1A6B2A", border: "1px solid #B3D9BB" }}>
-                          Placed
-                        </span>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                          <span style={{ padding: "2px 7px", fontSize: 11, fontWeight: 700, borderRadius: 2, background: "#16A34A", color: "#fff", display: "inline-block" }}>
+                            ✓ Placed
+                          </span>
+                          {entry.studentPlacedCompany && (
+                            <span style={{ fontSize: 10, color: "#16A34A", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 86 }}
+                              title={entry.studentPlacedCompany}>
+                              {entry.studentPlacedCompany}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
