@@ -235,7 +235,7 @@ export const getMyProfile = async (req, res) => {
       const offOffer = await Offer.findOne({
         studentId: userId,
         isOffCampus: true,
-        approvalStatus: "approved",
+        approvalStatus: "APPROVED",
       }).select("offCampusCompanyName").lean();
       offCampusCompanyName = offOffer?.offCampusCompanyName || null;
     }
