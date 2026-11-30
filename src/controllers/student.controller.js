@@ -228,6 +228,18 @@ export const getMyProfile = async (req, res) => {
       .populate("placedCompany", "name")
       .lean();
 
+    // For off-campus placements there is no Company doc, so placedCompany is null.
+    // Look up the approved offer to get the employer name.
+    let offCampusCompanyName = null;
+    if (student?.isPlaced && !student?.placedCompany) {
+      const offOffer = await Offer.findOne({
+        studentId: userId,
+        isOffCampus: true,
+        approvalStatus: "approved",
+      }).select("offCampusCompanyName").lean();
+      offCampusCompanyName = offOffer?.offCampusCompanyName || null;
+    }
+
     // Get shortlist statistics
     const totalShortlists = await Shortlist.countDocuments({ studentId: userId });
     const activeShortlists = await Shortlist.countDocuments({
@@ -247,6 +259,7 @@ export const getMyProfile = async (req, res) => {
         role: user.role,
         isPlaced: student?.isPlaced || false,
         placedCompany: student?.placedCompany || null,
+        offCampusCompanyName,
         shortlistedCount: student?.shortlistedCompanies?.length || 0,
         waitlistedCount: student?.waitlistedCompanies?.length || 0,
         totalShortlists,

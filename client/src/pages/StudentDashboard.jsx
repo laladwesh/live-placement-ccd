@@ -145,7 +145,7 @@ export default function StudentDashboard() {
                   </svg>
                 </div>
                 <h2 className="text-3xl font-bold">
-                  {profile.placedCompany?.name || 'Company Name'}
+                  {profile.placedCompany?.name || profile.offCampusCompanyName || 'Company Name'}
                 </h2>
               </div>
 
