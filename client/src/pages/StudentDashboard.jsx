@@ -255,7 +255,10 @@ export default function StudentDashboard() {
             <div>
               <div className="text-sm text-slate-500">Company</div>
               <div className="text-lg font-medium text-slate-900">{shortlist.companyId?.name}</div>
-              <div className="text-sm text-slate-500 mt-1">{shortlist.companyId?.venue}</div>
+              <div className="text-sm text-slate-500 mt-1">
+                {shortlist.companyId?.venue}
+                {shortlist.companyId?.description ? ` · Slot ${shortlist.companyId.description}` : ''}
+              </div>
             </div>
             <div className="text-right">
               <div className="text-sm text-slate-500">Status</div>
@@ -276,6 +279,9 @@ export default function StudentDashboard() {
               Company Name
             </th>
             <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
+              Slot
+            </th>
+            <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
               Venue
             </th>
             <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
@@ -291,6 +297,9 @@ export default function StudentDashboard() {
             <tr key={shortlist._id} className="hover:bg-slate-50 transition-colors cursor-pointer">
               <td className="px-6 py-4 text-slate-900 font-medium">
                 {shortlist.companyId?.name || "—"}
+              </td>
+              <td className="px-6 py-4 text-slate-700">
+                {shortlist.companyId?.description || "—"}
               </td>
               <td className="px-6 py-4 text-slate-700">
                 {shortlist.companyId?.venue || "—"}

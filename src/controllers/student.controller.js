@@ -18,7 +18,7 @@ export const getMyShortlists = async (req, res) => {
    const shortlists = await Shortlist.find({ studentId })
   .populate({
     path: "companyId",
-    select: "name venue isProcessCompleted POCs",
+    select: "name venue description isProcessCompleted POCs",
     populate: {
       path: "POCs",
       model: "User",

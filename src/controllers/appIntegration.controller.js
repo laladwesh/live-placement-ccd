@@ -56,7 +56,6 @@ function shapeShortlist(sl) {
     companyName:         sl.companyId?.name ?? sl.companyName ?? null,
     status:              sl.status,
     stage:               sl.stage || null,
-    isOffered:           sl.isOffered,
     isStudentPlaced:     sl.isStudentPlaced,
     studentPlacedCompany: sl.studentPlacedCompany || null,
   };
@@ -424,7 +423,7 @@ export const getStudentSummary = async (req, res) => {
 
     const studentId = userDoc._id;
 
-    const [shortlists, pendingOffers, rejectedOffers] = await Promise.all([
+    const [shortlists, rejectedOffers] = await Promise.all([
       Shortlist.find({ studentId })
         .populate({
           path: "companyId",
@@ -433,11 +432,9 @@ export const getStudentSummary = async (req, res) => {
         })
         .sort({ createdAt: -1 })
         .lean(),
-      Offer.find({ studentId, approvalStatus: ApprovalStatus.PENDING }).select("companyId").lean(),
       Offer.find({ studentId, approvalStatus: ApprovalStatus.REJECTED }).select("companyId").lean(),
     ]);
 
-    const pendingOfferCompanyIds = new Set(pendingOffers.map((o) => o.companyId.toString()));
     const rejectedOfferCompanyIds = new Set(rejectedOffers.map((o) => o.companyId.toString()));
 
     const activeShortlists = shortlists.filter((s) => {
@@ -454,8 +451,6 @@ export const getStudentSummary = async (req, res) => {
       venue: s.companyId.venue || null,
       status: s.status,
       stage: s.stage || null,
-      isOffered: s.isOffered,
-      hasPendingOffer: pendingOfferCompanyIds.has(s.companyId._id.toString()),
       isStudentPlaced: s.isStudentPlaced,
       studentPlacedCompany: s.studentPlacedCompany || null,
       pocs: (s.companyId.POCs || []).map((p) => ({
@@ -470,7 +465,6 @@ export const getStudentSummary = async (req, res) => {
       shortlisted: activeShortlists.filter((s) => s.status === Status.SHORTLISTED).length,
       waitlisted: activeShortlists.filter((s) => s.status === Status.WAITLISTED).length,
       inInterview: activeShortlists.filter((s) => s.stage && [Stage.R1, Stage.R2, Stage.R3, Stage.R4].includes(s.stage)).length,
-      offered: activeShortlists.filter((s) => s.isOffered).length,
     };
 
     return res.json({
