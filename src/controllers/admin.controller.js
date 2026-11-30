@@ -340,8 +340,8 @@ export const approveOffer = async (req, res) => {
     // Fire-and-forget push notification to student via CCD app
     sendUserNotification({
       email: approvedOffer.studentId.emailId,
-      title: "Congratulations! You are placed",
-      body: `CCD has confirmed your placement at ${approvedOffer.companyId.name}. You are now out of the further placement process.`,
+      title: "Oye Sorted, Mastiiii!",
+      body: `Congratulation on getting offer in ${approvedOffer.companyId.name}.. Aap placement se out ho gaye, many congooo!`,
       type: "placement",
     }).catch(err => logger.error("[CCDApp] placement notification failed:", err));
 
