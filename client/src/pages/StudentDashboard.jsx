@@ -257,7 +257,7 @@ export default function StudentDashboard() {
               <div className="text-lg font-medium text-slate-900">{shortlist.companyId?.name}</div>
               <div className="text-sm text-slate-500 mt-1">
                 {shortlist.companyId?.venue}
-                {shortlist.companyId?.description ? ` · Slot ${shortlist.companyId.description}` : ''}
+                {shortlist.companyId?.description ? ` · ${shortlist.companyId.description}` : ''}
               </div>
             </div>
             <div className="text-right">
@@ -279,7 +279,7 @@ export default function StudentDashboard() {
               Company Name
             </th>
             <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
-              Slot
+              Description
             </th>
             <th className="px-6 py-3 text-left text-xs font-semibold text-slate-800 uppercase tracking-wider">
               Venue
