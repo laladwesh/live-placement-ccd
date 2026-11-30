@@ -12,11 +12,11 @@
  *   GET /app-integration/poc-details/:email         — same report, filtered to one POC by email
  *   GET /app-integration/students                   — all students: name/roll/email + shortlist/presence/placement
  *                                                     optional ?limit=<n>&page=<n>
- *   GET /app-integration/students/:rollNumberOrEmail — single student by roll number OR email
- *   GET /app-integration/student-summary/:rollNumberOrEmail — same stats+shortlist summary a
+ *   GET /app-integration/students/:rollNumber       — single student by roll number
+ *   GET /app-integration/student-summary/:rollNumber — same stats+shortlist summary a
  *                                                     student sees on their own DDay portal
  *                                                     dashboard (filtered the same way)
- *   GET /app-integration/interview-area-access/:rollNumberOrEmail — gate-entry check:
+ *   GET /app-integration/interview-area-access/:rollNumber — gate-entry check:
  *                                                     eligible = has a shortlist/waitlist
  *                                                     entry on any company AND is not placed;
  *                                                     also returns the full companies[] list
@@ -49,8 +49,8 @@ router.get("/poc-details",                 getPOCDetails);
 router.get("/poc-details/:email",          getPOCDetailsByEmail);
 router.get("/pocs/:companyId",             listPOCsByCompany);
 router.get("/students",                    listStudents);
-router.get("/interview-area-access/:rollNumberOrEmail", getInterviewAreaAccess);
-router.get("/students/:rollNumberOrEmail", getStudent);
-router.get("/student-summary/:rollNumberOrEmail", getStudentSummary);
+router.get("/interview-area-access/:rollNumber", getInterviewAreaAccess);
+router.get("/students/:rollNumber", getStudent);
+router.get("/student-summary/:rollNumber", getStudentSummary);
 
 export default router;

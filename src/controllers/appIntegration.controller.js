@@ -12,29 +12,40 @@ import Offer, { ApprovalStatus } from "../models/offer.model.js";
 import StudentPresence from "../models/studentPresence.model.js";
 import { logger } from "../utils/logger.js";
 
-// Shared by getStudent/getInterviewAreaAccess/getStudentSummary — roll number OR email lookup.
-// Returns { userDoc, studentDoc } (both lean), either of which may be null if not found.
-async function findUserAndStudent(rollNumberOrEmail) {
-  const isEmail = rollNumberOrEmail.includes("@");
-  let userDoc = null;
-  let studentDoc = null;
+// A student can end up with more than one Student doc for the same person (an archived
+// record from a past season plus this season's), or with a doc whose placementYear was never
+// explicitly reset to null. Prefer the current-season (null) doc, but fall back to whatever
+// exists instead of 404ing a real student just because that field is off.
+function pickCurrentStudentDoc(docs) {
+  return docs.find((d) => d.placementYear === null) || docs[0] || null;
+}
 
-  if (isEmail) {
-    userDoc = await User.findOne({ emailId: rollNumberOrEmail.toLowerCase() }).lean();
-    if (userDoc) {
-      studentDoc = await Student.findOne({ userId: userDoc._id, placementYear: null })
-        .populate("placedCompany", "name")
-        .lean();
-    }
-  } else {
-    studentDoc = await Student.findOne({ rollNumber: rollNumberOrEmail, placementYear: null })
-      .populate("placedCompany", "name")
-      .lean();
-    if (studentDoc) {
-      userDoc = await User.findById(studentDoc.userId).lean();
-    }
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Roll-number-only lookup, built to never miss a genuine roll number regardless of how it
+// ended up in the DB. rollNumber is a String field on the Student schema, but rows written by
+// a raw mongosh script (bulk imports, one-off fixes — this codebase has plenty) bypass Mongoose
+// casting and can land as a BSON number instead, or with stray whitespace from a copy-pasted
+// spreadsheet cell. An exact string match misses all of those, so this matches the plain
+// string, a whitespace-tolerant regex, and (when the input is purely numeric) the numeric form
+// too.
+async function findStudentByRoll(rawRoll) {
+  const roll = String(rawRoll).trim();
+  const or = [{ rollNumber: roll }, { rollNumber: { $regex: `^\\s*${escapeRegex(roll)}\\s*$` } }];
+  if (/^\d+$/.test(roll)) {
+    or.push({ rollNumber: Number(roll) });
   }
+  const matches = await Student.find({ $or: or }).populate("placedCompany", "name").lean();
+  return pickCurrentStudentDoc(matches);
+}
 
+// Shared by getStudent/getInterviewAreaAccess/getStudentSummary — roll number lookup.
+// Returns { userDoc, studentDoc } (both lean), either of which may be null if not found.
+async function findUserAndStudent(rollNumber) {
+  const studentDoc = await findStudentByRoll(rollNumber);
+  const userDoc = studentDoc ? await User.findById(studentDoc.userId).lean() : null;
   return { userDoc, studentDoc };
 }
 
@@ -334,7 +345,7 @@ export const listStudents = async (req, res) => {
   }
 };
 
-// ── GET /app-integration/interview-area-access/:rollNumberOrEmail ───────────
+// ── GET /app-integration/interview-area-access/:rollNumber ──────────────────
 // Gate-entry check, same contract as the placement portal's
 // GET /app-satisfied/interview-area-access/:rollnumber: eligible = has at least
 // one shortlist/waitlist entry (any company) AND is not already placed. Also
@@ -342,25 +353,11 @@ export const listStudents = async (req, res) => {
 // (one Shortlist query doubles as both the existence check and that detail list).
 export const getInterviewAreaAccess = async (req, res) => {
   try {
-    const { rollNumberOrEmail } = req.params;
-    const isEmail = rollNumberOrEmail.includes("@");
-
-    let studentDoc = null;
-    let userDoc = null;
-
-    if (isEmail) {
-      userDoc = await User.findOne({ emailId: rollNumberOrEmail.toLowerCase() }).lean();
-      if (userDoc) {
-        studentDoc = await Student.findOne({ userId: userDoc._id, placementYear: null }).lean();
-      }
-    } else {
-      studentDoc = await Student.findOne({ rollNumber: rollNumberOrEmail, placementYear: null }).lean();
-      if (studentDoc) {
-        userDoc = await User.findById(studentDoc.userId).lean();
-      }
-    }
+    const { rollNumber } = req.params;
+    const { userDoc, studentDoc } = await findUserAndStudent(rollNumber);
 
     if (!studentDoc || !userDoc) {
+      logger.warn(`[appIntegration] getInterviewAreaAccess: no match for roll number "${rollNumber}"`);
       return res.status(404).json({ status: "error", msg: "Student not found" });
     }
 
@@ -406,7 +403,7 @@ export const getInterviewAreaAccess = async (req, res) => {
   }
 };
 
-// ── GET /app-integration/student-summary/:rollNumberOrEmail ─────────────────
+// ── GET /app-integration/student-summary/:rollNumber ─────────────────────────
 // Same summary a logged-in student sees on the DDay portal itself (GET /api/student/
 // shortlists + /api/student/profile, student.controller.js), just looked up by roll
 // number/email instead of the student's own JWT — so the app can show identical data.
@@ -414,10 +411,11 @@ export const getInterviewAreaAccess = async (req, res) => {
 // the student was POC-rejected (stage REJECTED), or where admin rejected the offer.
 export const getStudentSummary = async (req, res) => {
   try {
-    const { rollNumberOrEmail } = req.params;
-    const { userDoc, studentDoc } = await findUserAndStudent(rollNumberOrEmail);
+    const { rollNumber } = req.params;
+    const { userDoc, studentDoc } = await findUserAndStudent(rollNumber);
 
     if (!studentDoc || !userDoc) {
+      logger.warn(`[appIntegration] getStudentSummary: no match for roll number "${rollNumber}"`);
       return res.status(404).json({ status: "error", msg: "Student not found" });
     }
 
@@ -486,33 +484,15 @@ export const getStudentSummary = async (req, res) => {
   }
 };
 
-// ── GET /app-integration/students/:rollNumberOrEmail ─────────────────────────
+// ── GET /app-integration/students/:rollNumber ─────────────────────────────────
 // Single student lookup by roll number OR email (tries roll number first).
 export const getStudent = async (req, res) => {
   try {
-    const { rollNumberOrEmail } = req.params;
-    const isEmail = rollNumberOrEmail.includes("@");
-
-    let studentDoc = null;
-    let userDoc    = null;
-
-    if (isEmail) {
-      userDoc    = await User.findOne({ emailId: rollNumberOrEmail.toLowerCase() }).lean();
-      if (userDoc) {
-        studentDoc = await Student.findOne({ userId: userDoc._id, placementYear: null })
-          .populate("placedCompany", "name")
-          .lean();
-      }
-    } else {
-      studentDoc = await Student.findOne({ rollNumber: rollNumberOrEmail, placementYear: null })
-        .populate("placedCompany", "name")
-        .lean();
-      if (studentDoc) {
-        userDoc = await User.findById(studentDoc.userId).lean();
-      }
-    }
+    const { rollNumber } = req.params;
+    const { userDoc, studentDoc } = await findUserAndStudent(rollNumber);
 
     if (!studentDoc || !userDoc) {
+      logger.warn(`[appIntegration] getStudent: no match for roll number "${rollNumber}"`);
       return res.status(404).json({ status: "error", msg: "Student not found" });
     }
 
