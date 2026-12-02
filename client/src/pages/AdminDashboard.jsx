@@ -40,8 +40,8 @@ export default function AdminDashboard() {
   const [disciplinesAll, setDisciplinesAll] = useState([]);
   const [companiesList, setCompaniesList] = useState([]);
   const [companiesAll, setCompaniesAll] = useState([]);
-  const [companyFilter, setCompanyFilter] = useState("");
-  const [tempCompany, setTempCompany] = useState("");
+  const [companyFilter, setCompanyFilter] = useState([]);
+  const [tempCompany, setTempCompany] = useState([]);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [showStudentModal, setShowStudentModal] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState({
@@ -114,11 +114,11 @@ export default function AdminDashboard() {
         o.approvalStatus === "REJECTED" &&
         (!o.remarks || !o.remarks.toLowerCase().includes("auto-rejected"))
       );
-      const appliedCompany = (overrideFilters?.company) ? overrideFilters.company : companyFilter;
-      if (appliedCompany?.trim()) {
-        const lc = appliedCompany.toLowerCase();
-        setConfirmedOffers(confirmedList.filter(o => o.companyId?.name?.toLowerCase().includes(lc)));
-        setRejectedOffers(rejectedList.filter(o => o.companyId?.name?.toLowerCase().includes(lc)));
+      const appliedCompany = (overrideFilters?.company !== undefined) ? overrideFilters.company : companyFilter;
+      if (appliedCompany?.length) {
+        const lcs = appliedCompany.map(c => c.toLowerCase());
+        setConfirmedOffers(confirmedList.filter(o => lcs.some(lc => o.companyId?.name?.toLowerCase().includes(lc))));
+        setRejectedOffers(rejectedList.filter(o => lcs.some(lc => o.companyId?.name?.toLowerCase().includes(lc))));
       } else {
         setConfirmedOffers(confirmedList);
         setRejectedOffers(rejectedList);
@@ -357,13 +357,13 @@ export default function AdminDashboard() {
 
   const applyFilters = async () => {
     setProgrammeFilter(tempProgramme); setDepartmentFilter(tempDepartment); setDisciplineFilter(tempDiscipline);
-    setCpiMin(tempCpiMin); setCpiMax(tempCpiMax); setCompanyFilter(tempCompany);
-    await fetchOffers({ programme: tempProgramme, department: tempDepartment, discipline: tempDiscipline, cpiMin: tempCpiMin, cpiMax: tempCpiMax, company: tempCompany });
+    setCpiMin(tempCpiMin); setCpiMax(tempCpiMax); setCompanyFilter([...tempCompany]);
+    await fetchOffers({ programme: tempProgramme, department: tempDepartment, discipline: tempDiscipline, cpiMin: tempCpiMin, cpiMax: tempCpiMax, company: [...tempCompany] });
   };
 
   const clearFilters = async () => {
-    setProgrammeFilter(''); setDepartmentFilter(''); setDisciplineFilter(''); setCpiMin(''); setCpiMax(''); setCompanyFilter('');
-    setTempProgramme(''); setTempDepartment(''); setTempDiscipline(''); setTempCpiMin(''); setTempCpiMax(''); setTempCompany('');
+    setProgrammeFilter(''); setDepartmentFilter(''); setDisciplineFilter(''); setCpiMin(''); setCpiMax(''); setCompanyFilter([]);
+    setTempProgramme(''); setTempDepartment(''); setTempDiscipline(''); setTempCpiMin(''); setTempCpiMax(''); setTempCompany([]);
     await fetchOffers({});
   };
 
@@ -385,9 +385,11 @@ export default function AdminDashboard() {
         placeholder="Discipline" allowClear style={{ width: 160 }} options={discOptions}
       />
       <Select
-        value={tempCompany || undefined}
-        onChange={v => setTempCompany(v || '')}
-        placeholder="Company" allowClear showSearch style={{ width: 200 }} options={compOptions}
+        mode="multiple"
+        value={tempCompany}
+        onChange={v => setTempCompany(v || [])}
+        placeholder="Company" allowClear showSearch style={{ width: 240 }} options={compOptions}
+        maxTagCount="responsive"
       />
       <Input
         value={tempCpiMin} onChange={e => setTempCpiMin(e.target.value)}
