@@ -351,7 +351,7 @@ export default function AdminDashboard() {
   // ── Confirmed Filters ─────────────────────────────────────────────────
 
   const progOptions  = (programmesAll.length ? programmesAll : programmesList).map(p => ({ label: p, value: p }));
-  const deptOptions  = (departmentsAll.length ? departmentsAll : departmentsList).map(d => ({ label: d, value: d }));
+  const deptOptions  = (departmentsAll.length ? departmentsAll : departmentsList).map(d => ({ label: d.replace(/^Department of\s+/i, ''), value: d }));
   const discOptions  = (disciplinesAll.length ? disciplinesAll : disciplinesList).map(d => ({ label: d, value: d }));
   const compOptions  = (companiesAll.length ? companiesAll : companiesList).map(c => ({ label: c, value: c }));
 
